@@ -112,14 +112,48 @@ export default async function AdminPage({
           .order("date", { ascending: false })
       : { data: [] as { client_id: string; date: string; status: string }[] };
 
-  const nutritionByClient = new Map<string, { status: string | null; notReportingCount: number }>();
+  const screenshotWindowStart = new Date(Date.UTC(ty, tm - 1, td - 30)).toISOString().slice(0, 10);
+
+  const { data: screenshotLogs } =
+    clientIds.length > 0
+      ? await supabase
+          .from("nutrition_screenshots")
+          .select("client_id, date")
+          .in("client_id", clientIds)
+          .order("date", { ascending: false })
+      : { data: [] as { client_id: string; date: string }[] };
+
+  const nutritionByClient = new Map<
+    string,
+    {
+      status: string | null;
+      notReportingCount: number;
+      screenshotCount30d: number;
+      lastScreenshotDate: string | null;
+      mismatch: boolean;
+    }
+  >();
   realClients.forEach((c) => {
     const clientLogs = (nutritionLogs || []).filter((l) => l.client_id === c.id);
     const status = clientLogs[0]?.status ?? null;
     const notReportingCount = clientLogs.filter(
       (l) => l.date.startsWith(monthPrefix) && l.status === "Не звітує"
     ).length;
-    nutritionByClient.set(c.id, { status, notReportingCount });
+
+    const clientScreenshots = (screenshotLogs || []).filter((s) => s.client_id === c.id);
+    const screenshotCount30d = clientScreenshots.filter((s) => s.date >= screenshotWindowStart).length;
+    const lastScreenshotDate = clientScreenshots[0]?.date ?? null;
+    const mismatch =
+      (status === "Регулярно" && screenshotCount30d === 0) ||
+      (status === "Не звітує" && screenshotCount30d > 0);
+
+    nutritionByClient.set(c.id, {
+      status,
+      notReportingCount,
+      screenshotCount30d,
+      lastScreenshotDate,
+      mismatch,
+    });
   });
 
   const levels = Array.from(new Set(realClients.map((c) => c.level).filter(Boolean))) as string[];
@@ -256,62 +290,74 @@ export default async function AdminPage({
                         </td>
                         <td>{formatRpe(kpi?.avgRpe ?? null)}</td>
                         <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                            {nutrition?.status && (
-                              <span
-                                style={{
-                                  display: "inline-block",
-                                  width: 9,
-                                  height: 9,
-                                  borderRadius: "50%",
-                                  background: NUTRITION_COLORS[nutrition.status] ?? "#999",
-                                  flexShrink: 0,
-                                }}
-                              />
-                            )}
-                            <form
-                              action={logNutritionStatusFromList}
-                              style={{ display: "flex", alignItems: "center", gap: 4 }}
-                            >
-                              <input type="hidden" name="clientId" value={c.id} />
-                              <input type="hidden" name="returnQuery" value={returnQuery} />
-                              <select
-                                name="status"
-                                defaultValue={nutrition?.status ?? ""}
-                                style={{
-                                  fontSize: 12,
-                                  padding: "3px 4px",
-                                  borderRadius: 6,
-                                  background: "rgba(255,255,255,0.04)",
-                                  color: "#fff",
-                                  border: "1px solid rgba(255,255,255,0.12)",
-                                }}
+                          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                              {nutrition?.status && (
+                                <span
+                                  style={{
+                                    display: "inline-block",
+                                    width: 9,
+                                    height: 9,
+                                    borderRadius: "50%",
+                                    background: NUTRITION_COLORS[nutrition.status] ?? "#999",
+                                    flexShrink: 0,
+                                  }}
+                                />
+                              )}
+                              <form
+                                action={logNutritionStatusFromList}
+                                style={{ display: "flex", alignItems: "center", gap: 4 }}
                               >
-                                <option value="" disabled>
-                                  —
-                                </option>
-                                <option value="Регулярно">Регулярно</option>
-                                <option value="Нерегулярно">Нерегулярно</option>
-                                <option value="Не звітує">Не звітує</option>
-                              </select>
-                              <button
-                                type="submit"
-                                style={{
-                                  fontSize: 12,
-                                  padding: "3px 8px",
-                                  borderRadius: 6,
-                                  border: "1px solid rgba(255,255,255,0.2)",
-                                  background: "rgba(255,255,255,0.08)",
-                                  color: "#fff",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                ✓
-                              </button>
-                            </form>
-                            {nutrition?.status === "Не звітує" && nutrition.notReportingCount > 0 && (
-                              <span className="authNote">({nutrition.notReportingCount})</span>
-                            )}
+                                <input type="hidden" name="clientId" value={c.id} />
+                                <input type="hidden" name="returnQuery" value={returnQuery} />
+                                <select
+                                  name="status"
+                                  defaultValue={nutrition?.status ?? ""}
+                                  style={{
+                                    fontSize: 12,
+                                    padding: "3px 4px",
+                                    borderRadius: 6,
+                                    background: "rgba(255,255,255,0.04)",
+                                    color: "#fff",
+                                    border: "1px solid rgba(255,255,255,0.12)",
+                                  }}
+                                >
+                                  <option value="" disabled>
+                                    —
+                                  </option>
+                                  <option value="Регулярно">Регулярно</option>
+                                  <option value="Нерегулярно">Нерегулярно</option>
+                                  <option value="Не звітує">Не звітує</option>
+                                </select>
+                                <button
+                                  type="submit"
+                                  style={{
+                                    fontSize: 12,
+                                    padding: "3px 8px",
+                                    borderRadius: 6,
+                                    border: "1px solid rgba(255,255,255,0.2)",
+                                    background: "rgba(255,255,255,0.08)",
+                                    color: "#fff",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  ✓
+                                </button>
+                              </form>
+                              {nutrition?.status === "Не звітує" && nutrition.notReportingCount > 0 && (
+                                <span className="authNote">({nutrition.notReportingCount})</span>
+                              )}
+                            </div>
+                            <span className="authNote" style={{ fontSize: 12 }}>
+                              Скрінів (30д): {nutrition?.screenshotCount30d ?? 0}
+                              {nutrition?.lastScreenshotDate ? ` · останній: ${nutrition.lastScreenshotDate}` : ""}
+                              {nutrition?.mismatch && (
+                                <span style={{ color: "#facc15" }} title="Позначка тренера не збігається з реальними скрінами">
+                                  {" "}
+                                  ⚠️ розбіжність
+                                </span>
+                              )}
+                            </span>
                           </div>
                         </td>
                         <td>{c.client_status || "—"}</td>
