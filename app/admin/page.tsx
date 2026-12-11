@@ -181,6 +181,23 @@ export default async function AdminPage({
     return (ra.ratio ?? 0) - (rb.ratio ?? 0);
   });
 
+  const needsAttention = realClients
+    .map((c) => {
+      const reg = regularityByClient.get(c.id)!;
+      const nut = nutritionByClient.get(c.id)!;
+      const reasons: string[] = [];
+
+      if (reg.status === "Не користується профілем") reasons.push("не тренується (0 за 14д)");
+      else if (reg.status === "Нерегулярно") reasons.push(`тренується нерегулярно (${Math.round((reg.ratio ?? 0) * 100)}%)`);
+
+      if (nut.screenshotCount30d === 0) reasons.push("немає скрінів харчування 30д");
+      else if (nut.mismatch) reasons.push("розбіжність по харчуванню");
+
+      return { name: c.name, id: c.id, reasons, priority: reasons.length };
+    })
+    .filter((c) => c.priority > 0)
+    .sort((a, b) => b.priority - a.priority);
+
   const returnQuery = new URLSearchParams({
     ...(levelFilter ? { level: levelFilter } : {}),
     ...(nutritionFilter ? { nutrition: nutritionFilter } : {}),
@@ -196,6 +213,27 @@ export default async function AdminPage({
           <Link href="/admin/calendar-check" className="authNote">
             Перевірити календар →
           </Link>
+
+          {needsAttention.length > 0 && (
+            <div className="authCard" style={{ borderColor: "rgba(248,113,113,0.4)" }}>
+              <h2 className="cabinetDayTitle" style={{ fontSize: 16 }}>
+                ⚠️ Потребує уваги ({needsAttention.length})
+              </h2>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {needsAttention.map((c) => (
+                  <div key={c.id} style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                    <span style={{ color: c.priority >= 2 ? "#f87171" : "#facc15" }}>
+                      {"⚠️".repeat(c.priority)}
+                    </span>
+                    <Link href={`/admin/${c.id}`} style={{ fontWeight: 600, color: "#fff" }}>
+                      {c.name}
+                    </Link>
+                    <span className="authNote">— {c.reasons.join(", ")}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <details className="authCard">
             <summary className="cabinetDayTitle" style={{ cursor: "pointer" }}>
