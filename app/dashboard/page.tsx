@@ -107,6 +107,30 @@ export default async function DashboardPage({
     }
   });
 
+  const STAGNATION_MIN_LOGS = 3;
+  const STAGNATION_MIN_DAYS = 14;
+
+  const logsByExercise = new Map<string, { date: string; weight: string | null }[]>();
+  (pastLogs || []).forEach((l) => {
+    if (!logsByExercise.has(l.exercise_id)) logsByExercise.set(l.exercise_id, []);
+    logsByExercise.get(l.exercise_id)!.push(l);
+  });
+
+  function isStagnant(logs: { date: string; weight: string | null }[]): boolean {
+    const withWeight = logs.filter((l) => l.weight).slice(0, STAGNATION_MIN_LOGS);
+    if (withWeight.length < STAGNATION_MIN_LOGS) return false;
+    const firstWeight = withWeight[0].weight;
+    if (!withWeight.every((l) => l.weight === firstWeight)) return false;
+    const newest = new Date(withWeight[0].date).getTime();
+    const oldest = new Date(withWeight[withWeight.length - 1].date).getTime();
+    return (newest - oldest) / (1000 * 60 * 60 * 24) >= STAGNATION_MIN_DAYS;
+  }
+
+  const stagnationByExercise = new Map<string, boolean>();
+  exerciseIds.forEach((id) => {
+    stagnationByExercise.set(id, isStagnant(logsByExercise.get(id) || []));
+  });
+
   return (
     <>
       <div className="authCard">
@@ -163,6 +187,11 @@ export default async function DashboardPage({
                     }`
                   : "ще не було"}
               </p>
+              {stagnationByExercise.get(ex.id) && (
+                <p className="exerciseStagnationNote">
+                  ⏰ Та сама вага вже 3+ тренування поспіль — пора підняти вагу
+                </p>
+              )}
               <form className="adminRow">
                 <input
                   type="text"

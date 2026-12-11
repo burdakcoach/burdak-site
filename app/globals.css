@@ -2106,6 +2106,13 @@ main {
   font-style: italic;
 }
 
+.exerciseStagnationNote {
+  margin-top: 6px;
+  color: #facc15;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .statusButtons {
   display: flex;
   gap: 8px;
