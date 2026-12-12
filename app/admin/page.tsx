@@ -18,6 +18,18 @@ type RegularityLog = {
 const REGULARITY_WINDOW_DAYS = 14;
 const REGULARITY_THRESHOLD = 0.7;
 
+// Клієнти, яких тренер вирішив не показувати у "Потребує уваги" (особисто відомі причини).
+const ATTENTION_EXCLUDED_NAMES = new Set([
+  "Аліна Щегельська",
+  "Владислав Котяш",
+  "Владислав Мудренко",
+  "Ілляшенко Ольга",
+  "Кеда Світлана",
+  "Колєсова Оксана",
+  "Олег Барабаш",
+  "Савченко Катерина",
+]);
+
 const REGULARITY_RANK: Record<string, number> = {
   "Не користується профілем": 0,
   "Нерегулярно": 1,
@@ -182,6 +194,7 @@ export default async function AdminPage({
   });
 
   const needsAttention = realClients
+    .filter((c) => !ATTENTION_EXCLUDED_NAMES.has(c.name))
     .map((c) => {
       const reg = regularityByClient.get(c.id)!;
       const nut = nutritionByClient.get(c.id)!;
