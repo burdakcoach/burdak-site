@@ -17,18 +17,7 @@ type RegularityLog = {
 
 const REGULARITY_WINDOW_DAYS = 14;
 const REGULARITY_THRESHOLD = 0.7;
-
-// Клієнти, яких тренер вирішив не показувати у "Потребує уваги" (особисто відомі причини).
-const ATTENTION_EXCLUDED_NAMES = new Set([
-  "Аліна Щегельська",
-  "Владислав Котяш",
-  "Владислав Мудренко",
-  "Ілляшенко Ольга",
-  "Кеда Світлана",
-  "Колєсова Оксана",
-  "Олег Барабаш",
-  "Савченко Катерина",
-]);
+const ARCHIVED_STATUS = "Архів";
 
 const REGULARITY_RANK: Record<string, number> = {
   "Не користується профілем": 0,
@@ -205,10 +194,15 @@ export default async function AdminPage({
     });
   });
 
+  // Архівних клієнтів ховаємо за замовчуванням — видно лише якщо явно обрати
+  // "Архів" у фільтрі статусу.
+  const activeClients = realClients.filter((c) => c.client_status !== ARCHIVED_STATUS);
+
   const levels = Array.from(new Set(realClients.map((c) => c.level).filter(Boolean))) as string[];
+  const baseClients = statusFilter === ARCHIVED_STATUS ? realClients : activeClients;
   let filteredClients = levelFilter
-    ? realClients.filter((c) => c.level === levelFilter)
-    : realClients;
+    ? baseClients.filter((c) => c.level === levelFilter)
+    : baseClients;
   if (nutritionFilter) {
     filteredClients =
       nutritionFilter === "Не вказано"
@@ -230,8 +224,7 @@ export default async function AdminPage({
     return (ra.ratio ?? 0) - (rb.ratio ?? 0);
   });
 
-  const needsAttention = realClients
-    .filter((c) => !ATTENTION_EXCLUDED_NAMES.has(c.name))
+  const needsAttention = activeClients
     .map((c) => {
       const reg = regularityByClient.get(c.id)!;
       const nut = nutritionByClient.get(c.id)!;
@@ -326,10 +319,11 @@ export default async function AdminPage({
               <option value="Не вказано">Не вказано</option>
             </select>
             <select name="status" className="adminRowInput" defaultValue={statusFilter || ""}>
-              <option value="">Статус клієнта — усі</option>
+              <option value="">Статус клієнта — усі (крім архіву)</option>
               <option value="Активний">Активний</option>
               <option value="Неактивний">Неактивний</option>
               <option value="Не вказано">Не вказано</option>
+              <option value="Архів">Архів</option>
             </select>
             <button type="submit" className="authButton">
               Фільтр
