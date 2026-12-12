@@ -49,6 +49,19 @@ function computeRegularity(logs: RegularityLog[]): { status: string; ratio: numb
   return { status: ratio >= REGULARITY_THRESHOLD ? "Регулярно" : "Нерегулярно", ratio };
 }
 
+const STAGNATION_MIN_LOGS = 3;
+const STAGNATION_MIN_DAYS = 14;
+
+function isStagnant(logs: { date: string; weight: string | null }[]): boolean {
+  const withWeight = logs.filter((l) => l.weight).slice(0, STAGNATION_MIN_LOGS);
+  if (withWeight.length < STAGNATION_MIN_LOGS) return false;
+  const firstWeight = withWeight[0].weight;
+  if (!withWeight.every((l) => l.weight === firstWeight)) return false;
+  const newest = new Date(withWeight[0].date).getTime();
+  const oldest = new Date(withWeight[withWeight.length - 1].date).getTime();
+  return (newest - oldest) / (1000 * 60 * 60 * 24) >= STAGNATION_MIN_DAYS;
+}
+
 const NUTRITION_COLORS: Record<string, string> = {
   "Регулярно": "#4ade80",
   "Нерегулярно": "#facc15",
@@ -113,6 +126,30 @@ export default async function AdminPage({
   realClients.forEach((c) => {
     const clientLogs = (regularityLogsRaw || []).filter((l) => l.client_id === c.id);
     regularityByClient.set(c.id, computeRegularity(clientLogs));
+  });
+
+  const { data: stagnationLogsRaw } =
+    clientIds.length > 0
+      ? await supabase
+          .from("workout_logs")
+          .select("client_id, exercise_id, date, weight")
+          .in("client_id", clientIds)
+          .order("date", { ascending: false })
+      : { data: [] as { client_id: string; exercise_id: string; date: string; weight: string | null }[] };
+
+  const logsByClientExercise = new Map<string, { date: string; weight: string | null }[]>();
+  (stagnationLogsRaw || []).forEach((l) => {
+    const key = `${l.client_id}:${l.exercise_id}`;
+    if (!logsByClientExercise.has(key)) logsByClientExercise.set(key, []);
+    logsByClientExercise.get(key)!.push({ date: l.date, weight: l.weight });
+  });
+
+  const stagnantCountByClient = new Map<string, number>();
+  realClients.forEach((c) => stagnantCountByClient.set(c.id, 0));
+  logsByClientExercise.forEach((exerciseLogs, key) => {
+    if (!isStagnant(exerciseLogs)) return;
+    const clientId = key.split(":")[0];
+    stagnantCountByClient.set(clientId, (stagnantCountByClient.get(clientId) ?? 0) + 1);
   });
 
   const { data: nutritionLogs } =
@@ -205,6 +242,11 @@ export default async function AdminPage({
 
       if (nut.screenshotCount30d === 0) reasons.push("немає скрінів харчування 30д");
       else if (nut.mismatch) reasons.push("розбіжність по харчуванню");
+
+      const stagnantCount = stagnantCountByClient.get(c.id) ?? 0;
+      if (stagnantCount > 0) {
+        reasons.push(`застій ваги у ${stagnantCount} ${stagnantCount === 1 ? "вправі" : "вправах"}`);
+      }
 
       return { name: c.name, id: c.id, reasons, priority: reasons.length };
     })
