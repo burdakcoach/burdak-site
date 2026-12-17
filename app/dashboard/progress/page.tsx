@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { uploadPhoto, deletePhoto } from "./actions";
+import { kyivToday } from "@/lib/weekdays";
+import { addMeasurement, uploadPhoto, deletePhoto } from "./actions";
 
 type Photo = {
   id: string;
@@ -179,6 +180,8 @@ export default async function ProgressPage() {
     redirect("/login");
   }
 
+  const today = kyivToday();
+
   const { data: client } = await supabase
     .from("clients")
     .select("id")
@@ -255,7 +258,34 @@ export default async function ProgressPage() {
     <div className="authCard">
       <h2 className="cabinetDayTitle">Прогрес</h2>
 
-      {rows.length === 0 && <p className="authNote">Тренер ще не додав жодного заміру.</p>}
+      <form action={addMeasurement} className="authForm" style={{ marginBottom: 16 }}>
+        <input
+          type="date"
+          name="date"
+          defaultValue={today}
+          max={today}
+          className="authInput"
+        />
+        <div className="adminRow">
+          <input name="weight" className="adminRowInput" placeholder="Вага, кг" type="number" step="0.1" min={0} />
+          <input name="neck" className="adminRowInput" placeholder="Шия, см" type="number" step="0.1" min={0} />
+          <input name="chest" className="adminRowInput" placeholder="Груди, см" type="number" step="0.1" min={0} />
+          <input name="waist" className="adminRowInput" placeholder="Талія, см" type="number" step="0.1" min={0} />
+        </div>
+        <div className="adminRow">
+          <input name="hips" className="adminRowInput" placeholder="Таз/стегна, см" type="number" step="0.1" min={0} />
+          <input name="thigh" className="adminRowInput" placeholder="Стегно, см" type="number" step="0.1" min={0} />
+          <input name="calf" className="adminRowInput" placeholder="Литка, см" type="number" step="0.1" min={0} />
+          <input name="biceps" className="adminRowInput" placeholder="Біцепс, см" type="number" step="0.1" min={0} />
+        </div>
+        <input name="wellbeing" className="authInput" placeholder="Самопочуття (необов'язково)" />
+        <input name="comment" className="authInput" placeholder="Коментар (необов'язково)" />
+        <button type="submit" className="authButton" style={{ justifySelf: "start" }}>
+          Зберегти замір
+        </button>
+      </form>
+
+      {rows.length === 0 && <p className="authNote">Замірів ще немає — заповни форму вище.</p>}
 
       {rows.length > 0 && (
         <>
